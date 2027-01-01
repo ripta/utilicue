@@ -52,6 +52,8 @@ func TestGenerate(t *testing.T) {
 		{"../../examples/super_app", ExportModeAll},
 		{"testdata/alias", ExportModeRespectSource},
 		{"testdata/unresolved", ExportModeAll},
+		{"testdata/floats", ExportModeRespectSource},
+		{"testdata/keyword", ExportModeAll},
 	}
 
 	for _, tt := range tests {
@@ -88,17 +90,20 @@ func TestGenerate(t *testing.T) {
 func TestGenerateErrors(t *testing.T) {
 	tests := []struct {
 		dir  string
+		mode ExportModeFlag
 		want string
 	}{
-		{"missing_package", "has no usable Go package"},
-		{"missing_type", `has no exported type "CUEOnly"`},
-		{"no_element_type", "unsupported kind _|_"},
-		{"conflict", "conflicting values"},
+		{"missing_package", ExportModeAll, "has no usable Go package"},
+		{"missing_type", ExportModeAll, `has no exported type "CUEOnly"`},
+		{"no_element_type", ExportModeAll, "unsupported kind _|_"},
+		{"conflict", ExportModeAll, "conflicting values"},
+		{"keyword", ExportModeRespectSource, `name "type" is a Go keyword`},
+		{"invalid_name", ExportModeAll, `name "My-field" is not a valid Go identifier`},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.dir, func(t *testing.T) {
-			out, err := generateIn(t, filepath.Join("testdata", tt.dir), ExportModeAll)
+			out, err := generateIn(t, filepath.Join("testdata", tt.dir), tt.mode)
 			if err == nil {
 				t.Fatalf("expected an error, got output:\n%s", out)
 			}
