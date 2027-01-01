@@ -14,9 +14,11 @@ type Identity struct {
 
 // Person is a record of a person.
 type Person struct {
-	Title string
-	Name  Identity
-	Age   int
+	Title    string
+	Name     Identity
+	Age      int
+	Attrs    any
+	Children People
 }
 
 // People is a list of person records.
