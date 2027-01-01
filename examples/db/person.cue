@@ -5,10 +5,10 @@ package db
 
 // Identity is a record of a person's name.
 #Identity: {
-	First:  string
-	Middle: string
-	Last:   string
-	Nick?:  string
+	first:      string
+	middle:     string
+	last:       string
+	nickName?:  string
 }
 
 // Person is a record of a person.
