@@ -19,6 +19,43 @@ type ApplicationSpec struct {
 	Resources ResourceRequirements
 }
 
+// Source: application.cue:12:1
+type Application struct {
+	Config   Config
+	Context  Context
+	Metadata struct {
+		Name                       string
+		GenerateName               *string
+		Namespace                  string
+		SelfLink                   *string
+		Uid                        *string
+		ResourceVersion            *string
+		Generation                 *int
+		CreationTimestamp          any
+		DeletionTimestamp          any
+		DeletionGracePeriodSeconds *int
+		Annotations                map[string]string
+		Labels                     map[string]string
+		OwnerReferences            []metav1.OwnerReference
+		Finalizers                 []string
+		ManagedFields              []metav1.ManagedFieldsEntry
+	}
+	Spec struct {
+		Image struct {
+			Repository string
+			Tag        string
+		}
+		Replicas  int
+		Resources ResourceRequirements
+	}
+	Resources struct {
+		Kubernetes struct {
+			Deployments map[string]Deployment
+			Services    map[string]Service
+		}
+	}
+}
+
 // Source: basis.cue:7:1
 type Basis struct {
 	Config   Config
@@ -34,8 +71,8 @@ type Basis struct {
 		CreationTimestamp          any
 		DeletionTimestamp          any
 		DeletionGracePeriodSeconds *int
-		Labels                     map[string]string
 		Annotations                map[string]string
+		Labels                     map[string]string
 		OwnerReferences            []metav1.OwnerReference
 		Finalizers                 []string
 		ManagedFields              []metav1.ManagedFieldsEntry
@@ -63,11 +100,11 @@ type Context struct {
 
 // Source: deployment.cue:7:1
 type Deployment struct {
+	ApiVersion string
+	Kind       string
 	Metadata   *metav1.ObjectMeta
 	Spec       *appsv1.DeploymentSpec
 	Status     *appsv1.DeploymentStatus
-	Kind       string
-	ApiVersion string
 }
 type ID string
 
@@ -75,63 +112,26 @@ type ID string
 type ResourceGroup struct {
 	Kubernetes KubernetesResources
 }
-type ResourceList map[string]resource.Quantity
-
-// Source: service.cue:7:1
-type Service struct {
-	Metadata   *metav1.ObjectMeta
-	Spec       *corev1.ServiceSpec
-	Status     *corev1.ServiceStatus
-	Kind       string
-	ApiVersion string
-}
-
-// Source: application.cue:12:1
-type Application struct {
-	Config   Config
-	Context  Context
-	Metadata struct {
-		Name                       string
-		GenerateName               *string
-		Namespace                  string
-		SelfLink                   *string
-		Uid                        *string
-		ResourceVersion            *string
-		Generation                 *int
-		CreationTimestamp          any
-		DeletionTimestamp          any
-		DeletionGracePeriodSeconds *int
-		Labels                     map[string]string
-		Annotations                map[string]string
-		OwnerReferences            []metav1.OwnerReference
-		Finalizers                 []string
-		ManagedFields              []metav1.ManagedFieldsEntry
-	}
-	Spec struct {
-		Image struct {
-			Repository string
-			Tag        string
-		}
-		Replicas  int
-		Resources ResourceRequirements
-	}
-	Resources struct {
-		Kubernetes struct {
-			Deployments map[string]Deployment
-			Services    map[string]Service
-		}
-	}
-}
 
 // Source: resource_group.cue:9:1
 type KubernetesResources struct {
 	Deployments map[string]Deployment
 	Services    map[string]Service
 }
+type ResourceList map[string]resource.Quantity
 
 // Source: resource_requirements.cue:12:1
 type ResourceRequirements struct {
-	Limits   map[string]any
-	Requests map[string]any
+	Limits   map[string]resource.Quantity
+	Requests map[string]resource.Quantity
 	Claims   []corev1.ResourceClaim
+}
+
+// Source: service.cue:7:1
+type Service struct {
+	ApiVersion string
+	Kind       string
+	Metadata   *metav1.ObjectMeta
+	Spec       *corev1.ServiceSpec
+	Status     *corev1.ServiceStatus
 }
