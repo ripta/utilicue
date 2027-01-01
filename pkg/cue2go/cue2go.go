@@ -22,6 +22,9 @@ import (
 
 type Generator struct {
 	ExportMode ExportModeFlag
+
+	// imports belongs to the file being generated. Run resets it for each one.
+	imports *importSet
 }
 
 func (gen *Generator) toIdent(name string) string {
@@ -38,6 +41,44 @@ func (gen *Generator) toIdent(name string) string {
 	}
 
 	return string(unicode.ToUpper(first)) + name[size:]
+}
+
+// selIdent returns the Go identifier for a field or definition.
+func (gen *Generator) selIdent(sel cue.Selector) string {
+	// Unquoted panics on anything but string labels.
+	if sel.LabelType() == cue.StringLabel {
+		return gen.toIdent(sel.Unquoted())
+	}
+	return gen.toIdent(sel.String())
+}
+
+// reference returns the Go name of the type that val refers to. It returns an
+// empty string if val is not a reference.
+func (gen *Generator) reference(val cue.Value) (string, error) {
+	root, p := val.ReferencePath()
+	if len(p.Selectors()) == 0 {
+		return "", nil
+	}
+
+	inst := root.BuildInstance()
+	if inst == nil || inst == gen.imports.local {
+		return gen.toIdent(p.String()), nil
+	}
+
+	return gen.imports.qualify(inst, p)
+}
+
+// elemType returns the Go type for the elements of a map or list.
+func (gen *Generator) elemType(el cue.Value) (string, error) {
+	ref, err := gen.reference(el)
+	if err != nil || ref != "" {
+		return ref, err
+	}
+
+	if kind := el.IncompleteKind(); kind != cue.TopKind {
+		return kind.String(), nil
+	}
+	return "any", nil
 }
 
 func (gen *Generator) Run(args []string) error {
@@ -88,6 +129,7 @@ func (gen *Generator) Run(args []string) error {
 			log.Fatal(err)
 		}
 
+		gen.imports = newImportSet(abs, insts[0])
 		pkg, err := gen.processTopLevel(builder.NewFile(filepath.Base(abs)), v)
 		if err != nil {
 			return fmt.Errorf("error generating Go code: %w", err)
@@ -136,6 +178,10 @@ func (gen *Generator) processValue(name cue.Selector, val cue.Value) (builder.Ty
 		}
 	}
 
+	if kind == cue.BottomKind && isUnresolvedMap(val) {
+		kind = cue.StructKind
+	}
+
 	switch kind {
 
 	case cue.StringKind, cue.IntKind, cue.FloatKind, cue.BoolKind:
@@ -153,42 +199,24 @@ func (gen *Generator) processValue(name cue.Selector, val cue.Value) (builder.Ty
 		}
 
 	case cue.StructKind:
-		if _, p := val.ReferencePath(); len(p.Selectors()) > 0 {
-			fmt.Printf("List of:\n")
-			for _, s := range p.Selectors() {
-				vo, ve := val.Expr()
-				fmt.Printf(" - %v(%d) %q\n", vo, vo, s.String())
-				for i, v := range ve {
-					fmt.Printf("   - %d: %T: %#v\n", i, v, v)
-					fmt.Printf("     >> source: %+v\n", v.Source())
-					//vqr, vqp := v.ReferencePath()
-					//fmt.Printf(".    >> vqr=%+v vqp=%+v\n", vqr, vqp)
-					//bs, _ := json.Marshal(v)
-					//fmt.Printf("     >> %+v\n", string(bs))
-					fmt.Printf("     >> misc: %+v\n", v)
-				}
-			}
-
-			// fmt.Printf("TEST: %v\n", root.LookupPath(p))
-			// r, _ := json.MarshalIndent(root.LookupPath(p), "", "  ")
-			// fmt.Printf("ROOT: %s\n", r)
-
-			ident := name.Unquoted()
-			expr := builder.NewIdent(gen.toIdent(p.String())).WithPtr(ptr)
-			return builder.NewType(ident).WithExpr(expr), nil
+		ref, err := gen.reference(val)
+		if err != nil {
+			return builder.NoType, fmt.Errorf("error resolving type of %v: %w", name, err)
+		}
+		if ref != "" {
+			expr := builder.NewIdent(ref).WithPtr(ptr)
+			return builder.NewType(gen.selIdent(name)).WithExpr(expr), nil
 		}
 
 		el := val.LookupPath(cue.MakePath(cue.AnyString))
 		if el.Exists() {
-			if _, p := el.ReferencePath(); len(p.Selectors()) > 0 {
-				ident := gen.toIdent(name.String())
-				expr := builder.NewIdent("map[string]" + gen.toIdent(p.String()))
-				return builder.NewType(ident).WithExpr(expr), nil
+			elem, err := gen.elemType(el)
+			if err != nil {
+				return builder.NoType, fmt.Errorf("error resolving element type of %v: %w", name, err)
 			}
 
-			ident := gen.toIdent(name.String())
-			expr := builder.NewIdent("map[string]" + el.IncompleteKind().String())
-			return builder.NewType(ident).WithExpr(expr), nil
+			expr := builder.NewIdent("map[string]" + elem)
+			return builder.NewType(gen.selIdent(name)).WithExpr(expr), nil
 		}
 
 		t, err := gen.processStruct(name, val)
@@ -199,23 +227,24 @@ func (gen *Generator) processValue(name cue.Selector, val cue.Value) (builder.Ty
 		return t, nil
 
 	case cue.ListKind:
-		if _, p := val.ReferencePath(); len(p.Selectors()) > 0 {
-			ident := gen.toIdent(name.Unquoted())
-			expr := builder.NewIdent(gen.toIdent(p.String()))
-			return builder.NewType(ident).WithComment(gen.commentsFrom(val)).WithExpr(expr), nil
+		ref, err := gen.reference(val)
+		if err != nil {
+			return builder.NoType, fmt.Errorf("error resolving type of %v: %w", name, err)
+		}
+		if ref != "" {
+			expr := builder.NewIdent(ref)
+			return builder.NewType(gen.selIdent(name)).WithComment(gen.commentsFrom(val)).WithExpr(expr), nil
 		}
 
 		el := val.LookupPath(cue.MakePath(cue.AnyIndex))
 		if el.Exists() {
-			if _, p := el.ReferencePath(); len(p.Selectors()) > 0 {
-				ident := gen.toIdent(name.String())
-				expr := builder.NewIdent("[]" + gen.toIdent(p.String()))
-				return builder.NewType(ident).WithComment(gen.commentsFrom(val)).WithExpr(expr), nil
+			elem, err := gen.elemType(el)
+			if err != nil {
+				return builder.NoType, fmt.Errorf("error resolving element type of %v: %w", name, err)
 			}
 
-			ident := gen.toIdent(name.String())
-			expr := builder.NewIdent("[]" + el.IncompleteKind().String())
-			return builder.NewType(ident).WithComment(gen.commentsFrom(val)).WithExpr(expr), nil
+			expr := builder.NewIdent("[]" + elem)
+			return builder.NewType(gen.selIdent(name)).WithComment(gen.commentsFrom(val)).WithExpr(expr), nil
 		}
 
 		return gen.processList(name, val)
@@ -282,6 +311,17 @@ func (gen *Generator) processStruct(name cue.Selector, val cue.Value) (builder.T
 }
 
 func (gen *Generator) processTopLevel(pkg builder.File, val cue.Value) (builder.File, error) {
+	// Reserve every declared name first, so that no import alias can clash.
+	names, err := val.Fields(cue.Definitions(true))
+	if err != nil {
+		return pkg, fmt.Errorf("error iterating over definitions: %w", err)
+	}
+	for names.Next() {
+		if sel := names.Selector(); sel.IsDefinition() {
+			gen.imports.taken[gen.selIdent(sel)] = true
+		}
+	}
+
 	it, err := val.Fields(cue.Definitions(true))
 	if err != nil {
 		return pkg, fmt.Errorf("error iterating over definitions: %w", err)
@@ -301,7 +341,19 @@ func (gen *Generator) processTopLevel(pkg builder.File, val cue.Value) (builder.
 		pkg = pkg.AddDecl(decl)
 	}
 
-	return pkg, nil
+	return gen.imports.addTo(pkg), nil
+}
+
+// isUnresolvedMap reports whether val is a map that CUE cannot evaluate yet,
+// such as one with a key computed from a field that has no concrete value. The
+// element type is still known in that case.
+func isUnresolvedMap(val cue.Value) bool {
+	// Without cue.Concrete, Validate ignores incomplete values but still reports
+	// real conflicts.
+	if val.Validate() != nil {
+		return false
+	}
+	return val.LookupPath(cue.MakePath(cue.AnyString)).Exists()
 }
 
 func IsOptional(sel cue.Selector) bool {
