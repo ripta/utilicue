@@ -54,6 +54,18 @@ func (gen *Generator) selIdent(sel cue.Selector) string {
 	return gen.toIdent(sel.String())
 }
 
+// checkIdent returns an error if sel does not map to a valid Go identifier.
+func (gen *Generator) checkIdent(sel cue.Selector) error {
+	ident := gen.selIdent(sel)
+	if token.IsKeyword(ident) {
+		return fmt.Errorf("name %q is a Go keyword; rename it, or capitalize names with --export-mode=all", ident)
+	}
+	if !token.IsIdentifier(ident) {
+		return fmt.Errorf("name %q is not a valid Go identifier", ident)
+	}
+	return nil
+}
+
 // reference returns the Go name of the type that val refers to. It returns an
 // empty string if val is not a reference.
 func (gen *Generator) reference(val cue.Value) (string, error) {
@@ -78,7 +90,7 @@ func (gen *Generator) elemType(el cue.Value) (string, error) {
 	}
 
 	if kind := el.IncompleteKind(); kind != cue.TopKind {
-		return kind.String(), nil
+		return builder.KindName(kind), nil
 	}
 	return "any", nil
 }
@@ -185,6 +197,10 @@ func sourceName(dir string) string {
 }
 
 func (gen *Generator) processValue(name cue.Selector, val cue.Value) (builder.Type, error) {
+	if err := gen.checkIdent(name); err != nil {
+		return builder.NoType, err
+	}
+
 	ptr := IsOptional(name)
 	kind := val.IncompleteKind()
 

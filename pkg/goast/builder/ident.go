@@ -32,5 +32,14 @@ func (i Ident) AsExpr() ast.Expr {
 }
 
 func FromKind(kind cue.Kind) Ident {
-	return NewIdent(kind.String())
+	return NewIdent(KindName(kind))
+}
+
+// KindName returns the Go name of a basic CUE kind. Most names are the same in
+// both languages.
+func KindName(kind cue.Kind) string {
+	if kind == cue.FloatKind {
+		return "float64"
+	}
+	return kind.String()
 }
