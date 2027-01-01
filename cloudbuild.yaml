@@ -1,3 +1,5 @@
+# Triggers: utilicue-pr and utilicue-main in us-central1. Both only run the tests and push nothing.
+
 steps:
   - name: 'golang:1.27-trixie'
     args:
@@ -5,3 +7,8 @@ steps:
       - -c
       - |
         go test ./...
+
+timeout: 600s
+
+options:
+  logging: CLOUD_LOGGING_ONLY
