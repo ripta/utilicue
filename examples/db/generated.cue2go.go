@@ -5,14 +5,18 @@ package db
 type Title string
 
 // Identity is a record of a person's name.
+//
+//	Source: person.cue:7:1
 type Identity struct {
-	First  string
-	Middle string
-	Last   string
-	Nick   *string
+	first    string
+	middle   string
+	last     string
+	nickName *string
 }
 
 // Person is a record of a person.
+//
+//	Source: person.cue:15:1
 type Person struct {
 	Title    string
 	Name     Identity
@@ -22,4 +26,6 @@ type Person struct {
 }
 
 // People is a list of person records.
+//
+//	Source: person.cue:24:1
 type People []Person
